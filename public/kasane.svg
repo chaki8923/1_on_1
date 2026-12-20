@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 226 48" fill="none" role="img" aria-labelledby="title">
+  <title id="title">KASANE</title>
+  <defs>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="3" y1="4" x2="46" y2="40">
+      <stop stop-color="#7156ed"/>
+      <stop offset=".54" stop-color="#4046ec"/>
+      <stop offset="1" stop-color="#203ad7"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#ink)">
+    <path d="M3 4h9v40H3z"/>
+    <path d="M24 4h9c-1.8 8.6-5.5 15.1-12.3 20C27.5 28.9 31.2 35.4 33 44h-9C21.2 34.7 16.2 29 7 27v-6C16.2 19 21.2 13.3 24 4Z"/>
+    <path d="M36.5 4H46c-1.7 8.4-5.4 15-11.9 20C40.6 29 44.3 35.6 46 44h-9.5c-1.7-8.4-5.7-15.1-12.2-20C30.8 19.1 34.8 12.4 36.5 4Z"/>
+  </g>
+  <g fill="#151b3e" fill-rule="evenodd" transform="translate(61 11)">
+    <path d="M0 0h5v12L16.3 0h6.3L10.7 12.3 23.2 26h-6.6l-9.4-10.4L5 17.9V26H0Z"/>
+    <path id="a" d="M25 26 35.8 0H41l10.8 26h-5.5l-2.2-5.5H32.5L30.3 26Zm9.1-9.7h8.4L38.3 5.7Z"/>
+    <path d="M54.3 22.2l3-3.6c2.6 2.3 5.4 3.5 8.6 3.5 3.1 0 4.8-1.1 4.8-3.1 0-2.1-2.1-2.8-6.3-3.8-5.7-1.3-9-3.2-9-7.9 0-4.7 4.1-7.8 9.9-7.8 4.1 0 7.2 1.3 9.9 3.5l-2.8 3.7c-2.3-1.8-4.8-2.8-7.3-2.8-2.8 0-4.5 1.2-4.5 3 0 2 1.7 2.7 6.5 3.8 5.6 1.3 8.9 3.1 8.9 7.8 0 5-4.1 8-10.3 8-4.1 0-8.2-1.6-11.4-4.3Z"/>
+    <use href="#a" x="53.7"/>
+    <path d="M110.2 26V0h4.7l13.2 17.5V0h5v26h-4.6L115.2 8.2V26Z"/>
+    <path d="M141.5 0H161v4.5h-14.5v6.2h12.9v4.4h-12.9v6.4h14.7V26h-19.7Z"/>
+  </g>
+</svg>

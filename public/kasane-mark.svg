@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" role="img" aria-labelledby="title">
+  <title id="title">KASANE</title>
+  <defs>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="3" y1="4" x2="46" y2="40">
+      <stop stop-color="#7156ed"/>
+      <stop offset=".54" stop-color="#4046ec"/>
+      <stop offset="1" stop-color="#203ad7"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#ink)">
+    <path d="M3 4h9v40H3z"/>
+    <path d="M24 4h9c-1.8 8.6-5.5 15.1-12.3 20C27.5 28.9 31.2 35.4 33 44h-9C21.2 34.7 16.2 29 7 27v-6C16.2 19 21.2 13.3 24 4Z"/>
+    <path d="M36.5 4H46c-1.7 8.4-5.4 15-11.9 20C40.6 29 44.3 35.6 46 44h-9.5c-1.7-8.4-5.7-15.1-12.2-20C30.8 19.1 34.8 12.4 36.5 4Z"/>
+  </g>
+</svg>

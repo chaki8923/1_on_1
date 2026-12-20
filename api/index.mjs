@@ -1,0 +1,44 @@
+import { finished } from 'node:stream/promises';
+import { timingSafeEqual } from 'node:crypto';
+import { waitUntil } from '@vercel/functions';
+import ffmpeg from 'ffmpeg-static';
+import { OFFICE_IP } from '../server/access.mjs';
+import { createApp } from '../server/app.mjs';
+import { readConfig } from '../server/config.mjs';
+
+export const config = { supportsResponseStreaming: true };
+
+function isScheduledRequest(req, secret) {
+  if (req.method !== 'GET' || !secret || secret.length < 32) return false;
+  const received = Buffer.from(req.headers.authorization || '');
+  const expected = Buffer.from('Bearer ' + secret);
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
+let runtime;
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const scheduled = req.url === '/api/maintenance';
+  if (process.env.VERCEL !== '1' || (scheduled
+    ? !isScheduledRequest(req, process.env.CRON_SECRET)
+    : req.headers['x-vercel-forwarded-for'] !== OFFICE_IP)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('アクセスできません。');
+  }
+  if (!runtime) {
+    try {
+      runtime = createApp({ ...readConfig(process.env, true), waitUntil, ffmpeg });
+    } catch {
+      res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('サーバーの接続設定が完了していません。');
+    }
+  }
+  if (scheduled) {
+    const outcomes = await Promise.allSettled([runtime.purge(), runtime.removalQueue(), runtime.draftQueue()]);
+    res.writeHead(outcomes.some(result => result.status === 'rejected') ? 503 : 204);
+    return res.end();
+  }
+  runtime.app(req, res);
+  await finished(res, { cleanup: true });
+}

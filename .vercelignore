@@ -1,0 +1,11 @@
+.env*
+.vercel/
+.vercel-static/
+.git/
+node_modules/
+supabase/
+test/
+brand/
+deploy/
+README.md
+.DS_Store
