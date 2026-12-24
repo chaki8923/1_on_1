@@ -96,7 +96,8 @@ npm run dev
 1. Vercel の GitHub App に対象リポジトリだけを追加して、`main` を Production Branch に設定します。Framework Preset は Other、Root Directory は `./` です。ビルドと配信先は `vercel.json` で指定しています。業務で使うチームは [Vercel の利用条件](https://vercel.com/legal/terms) を確認してください。
 2. 使用する Supabase に上記のマイグレーションを適用します。分割送信には `20261220091112_private_upload_parts.sql` が必要です。開発用と本番用の認証情報は分けて管理してください。
 3. Vercel の Environment Variables で、Production に Supabase の4項目、`DEEPGRAM_API_KEY`、`OPENAI_API_KEY` を登録します。`CRON_SECRET` には `openssl rand -hex 32` で生成した別の秘密値を使います。独自ドメインを使う場合は `APP_ORIGIN` に正確な HTTPS オリジンを指定します。省略時は `VERCEL_PROJECT_PRODUCTION_URL` を使用します。ローカル用の `NODE_ENV`、`PORT`、localhost の設定はコピーしないでください。設定変更後は再デプロイします。
-4. 社外から `/`、`/app.js`、`/api/me` が拒否されること、社内から画面が開き未ログインの `/api/me` が 401 になることを確認します。Vercel の手前に別のプロキシは置かない構成です。Vercel の [接続元 IP ヘッダー](https://vercel.com/docs/headers/request-headers) を照合し、静的配信に出すのは `robots.txt` だけです。
+4. Production の環境変数 `KASANE_ALLOWED_IPS` に、許可する IPv4 アドレスをカンマ区切りで入力します。設定例は `192.0.2.10,198.51.100.20` です。値が空か無効な場合、すべての接続元を拒否します。変更を反映するには再デプロイします。
+5. 許可した回線から画面が開き、ログイン前の `/api/me` が 401 になることを確認します。許可リストにない回線からは `/`、`/app.js`、`/api/me` が 403 になります。Vercel の手前に別のプロキシは置かない構成です。Vercel の [接続元 IP ヘッダー](https://vercel.com/docs/headers/request-headers) を照合し、静的配信に出すのは `robots.txt` だけです。
 
 Vercel では [リクエストの容量制限](https://vercel.com/docs/functions/limitations) に合わせ、4 MB を超える録音をブラウザで暗号化し、分割して送ります。一時テーブルには暗号文だけを保存し、復元用の鍵は最後のリクエストで渡します。保存後に一時データを削除します。中断された分は30分で復元対象から外し、定期処理で削除します。面談の削除時にも一緒に消えます。
 

@@ -9,6 +9,11 @@ export function officeAccess(production, remoteAddress, proxyIp) {
   return !production || (isIP(proxyIp ?? '') === 4 && proxyIp === OFFICE_IP);
 }
 
+export function readAllowedIps(value = '') {
+  const ips = value.split(',').map(ip => ip.trim());
+  return new Set(ips.every(ip => isIP(ip) === 4) ? ips : []);
+}
+
 export function accessLayer(config, db) {
   const pendingRefresh = new Map();
   const prefix = config.production ? '__Host-' : '';
@@ -69,7 +74,7 @@ export function accessLayer(config, db) {
 
   function network(req, res, next) {
     const allowed = config.vercel
-      ? req.headers['x-vercel-forwarded-for'] === OFFICE_IP
+      ? config.allowedIps?.has(req.headers['x-vercel-forwarded-for'])
       : officeAccess(config.production, req.socket.remoteAddress, req.headers['x-1on1-source-ip']);
     if (!allowed) {
       return res.status(403).type('text/plain').send('社内ネットワークからアクセスしてください。');

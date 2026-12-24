@@ -2,7 +2,7 @@ import { finished } from 'node:stream/promises';
 import { timingSafeEqual } from 'node:crypto';
 import { waitUntil } from '@vercel/functions';
 import ffmpeg from 'ffmpeg-static';
-import { OFFICE_IP } from '../server/access.mjs';
+import { readAllowedIps } from '../server/access.mjs';
 import { createApp } from '../server/app.mjs';
 import { readConfig } from '../server/config.mjs';
 
@@ -20,15 +20,16 @@ let runtime;
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   const scheduled = req.url === '/api/maintenance';
+  const allowedIps = readAllowedIps(process.env.KASANE_ALLOWED_IPS);
   if (process.env.VERCEL !== '1' || (scheduled
     ? !isScheduledRequest(req, process.env.CRON_SECRET)
-    : req.headers['x-vercel-forwarded-for'] !== OFFICE_IP)) {
+    : !allowedIps.has(req.headers['x-vercel-forwarded-for']))) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('アクセスできません。');
   }
   if (!runtime) {
     try {
-      runtime = createApp({ ...readConfig(process.env, true), waitUntil, ffmpeg });
+      runtime = createApp({ ...readConfig(process.env, true), allowedIps, waitUntil, ffmpeg });
     } catch {
       res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('サーバーの接続設定が完了していません。');

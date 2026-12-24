@@ -12,7 +12,10 @@ import { readConfig } from '../server/config.mjs';
 import { uploadParts, partLimit } from '../server/upload.mjs';
 import { sendRecording } from '../public/upload.js';
 
-const office = { 'x-vercel-forwarded-for': OFFICE_IP };
+const firstIp = '192.0.2.10';
+const secondIp = '198.51.100.20';
+const firstNetwork = { 'x-vercel-forwarded-for': firstIp };
+const secondNetwork = { 'x-vercel-forwarded-for': secondIp };
 const origin = 'https://kasane.example.test';
 const owner = crypto.randomUUID();
 const session = crypto.randomUUID();
@@ -21,6 +24,7 @@ const upload = crypto.randomUUID();
 const base = '/sessions/' + session;
 const config = {
   vercel: true, production: true, origin, ffmpeg,
+  allowedIps: new Set([firstIp, secondIp]),
   deepgramKey: 'test', openAiKey: 'test', openAiModel: 'test',
 };
 
@@ -32,33 +36,44 @@ async function listen(t, app) {
   return (path, options) => fetch(url + path, options);
 }
 
-test('Vercel rejects missing IP, spoofed proxy, missing setup and unauthorized cron requests', async t => {
+test('Vercel uses only the configured IPs and rejects invalid, missing or untrusted addresses', async t => {
   const env = process.env;
   process.env = { VERCEL: '1' };
   t.after(() => { process.env = env; });
   const request = await listen(t, handler);
-  const forged = { 'x-1on1-source-ip': OFFICE_IP, 'x-forwarded-for': OFFICE_IP };
+  assert.equal((await request('/', { headers: firstNetwork })).status, 403);
+  for (const invalid of [firstIp + ',*', firstIp + ',192.0.2.0/24', firstIp + ',']) {
+    process.env.KASANE_ALLOWED_IPS = invalid;
+    assert.equal((await request('/', { headers: firstNetwork })).status, 403);
+  }
+  process.env.KASANE_ALLOWED_IPS = firstIp + ', ' + secondIp;
+  const forged = { 'x-1on1-source-ip': firstIp, 'x-forwarded-for': firstIp };
   for (const path of ['/', '/app.js', '/api/me']) {
-    for (const ip of ['', '203.0.113.9', OFFICE_IP + ', 203.0.113.9']) {
+    for (const ip of ['', '203.0.113.9', OFFICE_IP, firstIp + ', 203.0.113.9']) {
       const headers = { ...forged, 'x-vercel-forwarded-for': ip };
       assert.equal((await request(path, { headers })).status, 403);
     }
   }
-  assert.equal((await request('/api/maintenance', { headers: office })).status, 403);
-  assert.equal((await request('/', { headers: office })).status, 503);
+  assert.equal((await request('/api/maintenance', { headers: firstNetwork })).status, 403);
+  assert.equal((await request('/', { headers: firstNetwork })).status, 503);
+  assert.equal((await request('/', { headers: secondNetwork })).status, 503);
+  delete process.env.KASANE_ALLOWED_IPS;
   process.env.CRON_SECRET = 'a'.repeat(40);
   assert.equal((await request('/api/maintenance', { headers: { authorization: 'Bearer ' + 'b'.repeat(40) } })).status, 403);
   assert.equal((await request('/api/maintenance', { headers: { authorization: 'Bearer ' + process.env.CRON_SECRET } })).status, 503);
   Object.assign(process.env, {
     NODE_ENV: 'development', VERCEL_PROJECT_PRODUCTION_URL: 'kasane.example.test',
+    KASANE_ALLOWED_IPS: firstIp + ',' + secondIp,
     SUPABASE_URL: 'https://storage.example.test', SUPABASE_GATEWAY_TOKEN: 'a'.repeat(64),
     SUPABASE_PUBLISHABLE_KEY: 'test-public', SUPABASE_SECRET_KEY: 'test-private',
   });
   assert.equal(readConfig(process.env, true).production, true);
   assert.equal(readConfig(process.env, true).origin, origin);
-  assert.equal((await request('/app.js', { headers: office })).status, 200);
-  assert.equal((await request('/api/me', { headers: office })).status, 401);
-  assert.equal((await request('/api/auth/code', { method: 'POST', headers: { ...office, origin: 'https://other.test' } })).status, 403);
+  for (const headers of [firstNetwork, secondNetwork]) {
+    assert.equal((await request('/app.js', { headers })).status, 200);
+    assert.equal((await request('/api/me', { headers })).status, 401);
+  }
+  assert.equal((await request('/api/auth/code', { method: 'POST', headers: { ...firstNetwork, origin: 'https://other.test' } })).status, 403);
 });
 
 function fixture() {
@@ -134,7 +149,7 @@ test('recording passes IP, auth, consent and upload limits, queues one review af
   };
   const { app } = createApp({ ...config, waitUntil: promise => tasks.push(promise) }, db, providers);
   const request = await listen(t, app);
-  const auth = { ...office, origin, cookie: '__Host-1on1_access=owner' };
+  const auth = { ...firstNetwork, origin, cookie: '__Host-1on1_access=owner' };
   const path = '/api' + base + '/audio/parts/0';
   const binary = { ...auth, 'X-Upload-Id': upload, 'content-type': 'application/octet-stream' };
   assert.equal((await request(path, { method: 'POST', headers: binary, body: 'x' })).status, 400);
