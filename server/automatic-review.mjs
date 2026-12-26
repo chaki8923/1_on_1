@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { makeMeetingReview, transcribe } from './providers.mjs';
 import { HttpError } from './supabase.mjs';
+import { RequestLimitError } from './request-limits.mjs';
 
 const attemptLimit = 3;
 const lockDuration = 15 * 60_000;
@@ -72,6 +73,15 @@ export function automaticReviews(config, db, providers = { transcribe, makeMeeti
         review_state: 'ready', review_after: null, review_draft: { ...draft, model: config.openAiModel },
       });
     } catch (error) {
+      if (error instanceof RequestLimitError) {
+        await update(claimed, {
+          review_state: error.busy ? 'queued' : 'failed',
+          review_after: error.busy ? iso(Date.now() + 1000 * error.retryAfter) : null,
+          review_attempts: row.review_attempts - 1,
+          review_error: error.message,
+        });
+        return true;
+      }
       const terminal = error.status === 422 || [400, 401, 403, 404].includes(error.providerStatus);
       const retry = !terminal && row.review_attempts < attemptLimit;
       const fallback = segments.length ? '下書きの作成が止まりました。' : '文字起こしの処理が止まりました。';

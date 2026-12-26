@@ -25,7 +25,7 @@ const ffmpeg = process.env.FFMPEG_BIN || 'ffmpeg';
 const config = {
   vercel: true, production: true, origin, ffmpeg,
   allowedIps: new Set([firstIp, secondIp]),
-  deepgramKey: 'test', openAiKey: 'test', openAiModel: 'test',
+  gatewayToken: 'test-gateway', deepgramKey: 'test', openAiKey: 'test', openAiModel: 'test',
 };
 
 async function listen(t, app) {
@@ -79,7 +79,15 @@ test('Vercel uses only the configured IPs and rejects invalid, missing or untrus
 function fixture() {
   const row = { owner_id: owner, id: session, mentee_id: mentee, review_state: 'idle', held_on: '2026-12-20' };
   const chunks = new Map();
+  const reservations = [];
   const db = {
+    async rpc(name, body) {
+      if (name === 'reserve_limit') {
+        reservations.push(body.p_scope);
+        return 0;
+      }
+      assert.equal(name, 'release_limit');
+    },
     async auth(_path, _body, token) {
       return { id: token === 'owner' ? owner : crypto.randomUUID() };
     },
@@ -117,7 +125,7 @@ function fixture() {
       return new Response(db.audio);
     },
   };
-  return { row, chunks, db };
+  return { row, chunks, db, reservations };
 }
 
 test('incomplete, reordered or altered temporary audio cannot be assembled', async () => {
@@ -138,7 +146,7 @@ test('incomplete, reordered or altered temporary audio cannot be assembled', asy
 });
 
 test('recording passes IP, auth, consent and upload limits, queues one review after conversion', async t => {
-  const { db, chunks, row } = fixture();
+  const { db, chunks, row, reservations } = fixture();
   const tasks = [];
   const providers = {
     async transcribe(_config, audio) {
@@ -195,6 +203,7 @@ test('recording passes IP, auth, consent and upload limits, queues one review af
   assert.equal(row.review_state, 'ready');
   assert.equal((await completion()).review_state, 'ready');
   assert.equal(tasks.length, 1);
+  assert.deepEqual(reservations, ['recording_work', 'recording']);
   if (duration === 1800) {
     assert.ok(db.audio.length > 10_700_000);
     t.diagnostic(JSON.stringify({ duration, input: file.size, parts, mp3: db.audio.length }));

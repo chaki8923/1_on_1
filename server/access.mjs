@@ -73,12 +73,15 @@ export function accessLayer(config, db) {
   }
 
   function network(req, res, next) {
+    const proxyIp = req.headers['x-1on1-source-ip'];
     const allowed = config.vercel
       ? config.allowedIps?.has(req.headers['x-vercel-forwarded-for'])
-      : officeAccess(config.production, req.socket.remoteAddress, req.headers['x-1on1-source-ip']);
+      : officeAccess(config.production, req.socket.remoteAddress, proxyIp);
     if (!allowed) {
       return res.status(403).type('text/plain').send('社内ネットワークからアクセスしてください。');
     }
+    req.sourceIp = config.vercel ? req.headers['x-vercel-forwarded-for']
+      : config.production ? proxyIp : req.socket.remoteAddress;
     next();
   }
 

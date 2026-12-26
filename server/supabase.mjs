@@ -53,6 +53,16 @@ export function supabase(config) {
     }));
   }
 
+  async function rpc(name, body) {
+    return json(await request('/rest/v1/rpc/oneonone_' + name, {
+      key: config.secretKey,
+      token: config.secretKey.startsWith('eyJ') ? config.secretKey : undefined,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }));
+  }
+
   async function storage(key, { method = 'GET', body, type, range } = {}) {
     const target = key.split('/').map(encodeURIComponent).join('/');
     const prefix = method === 'GET' ? '/object/authenticated/' : '/object/';
@@ -74,5 +84,5 @@ export function supabase(config) {
     return result;
   }
 
-  return { auth, data, storage };
+  return { auth, data, rpc, storage };
 }

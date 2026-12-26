@@ -82,7 +82,7 @@ export function summarizeCosts(entries) {
   };
 }
 
-export function processingCosts(config, db) {
+export function processingCosts(config, db, limits) {
   const currency = config.processingExchangeRate ?? { rate: 161, date: '2026-12-18' };
   const model = config.openAiModel ?? 'gpt-6-luna';
   const openAiTariff = tariffFor('openai', model);
@@ -93,7 +93,7 @@ export function processingCosts(config, db) {
   })() : null;
 
   function forSession(session) {
-    return async (provider, requestedModel, perform) => {
+    return (provider, requestedModel, perform) => limits.provider(provider, session.owner_id, async () => {
       const id = randomUUID();
       const tariff = tariffFor(provider, requestedModel);
       await db.data('processing_usage', {}, { service: true, method: 'POST', body: {
@@ -110,7 +110,7 @@ export function processingCosts(config, db) {
           console.warn('Processing usage could not be saved.');
         }
       });
-    };
+    });
   }
 
   return { forSession, thirtyMinuteQuote };

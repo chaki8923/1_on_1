@@ -44,7 +44,7 @@ export async function convertRecording(input, type, executable = 'ffmpeg') {
   }
 }
 
-export function recordings(db, executable) {
+export function recordings(db, executable, limits) {
   const locks = new Set();
   async function exclusively(id, task) {
     if (locks.has(id)) throw new HttpError(409, '録音を処理中です。少し待ってからやり直してください。');
@@ -61,7 +61,7 @@ export function recordings(db, executable) {
     await response.body?.cancel();
   }
 
-  async function register(row, data, input, type, processAudio, uploadId = randomUUID()) {
+  async function register(row, data, readInput, type, processAudio, uploadId = randomUUID()) {
     const key = [row.owner_id, row.id, uploadId + '.mp3'].join('/');
     // A lost HTTP response must not enqueue a second review for the same recording.
     if (row.audio_key === key && row.audio_ready) return row;
@@ -81,7 +81,8 @@ export function recordings(db, executable) {
         if (![400, 404].includes(error.status)) throw error;
       }
     }
-    const audio = stored ? null : await convertRecording(input, type, executable);
+    const audio = stored ? null : await limits.recording(row.owner_id, async () =>
+      convertRecording(await readInput(), type, executable));
     const condition = resume
       ? { audio_key: 'eq.' + key, audio_ready: 'eq.false', audio_upload_until: 'eq.' + row.audio_upload_until }
       : { audio_key: 'is.null' };

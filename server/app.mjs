@@ -9,6 +9,7 @@ import { uploadParts, partLimit, partNumber, completion } from './upload.mjs';
 import { makeDraft, transcribe } from './providers.mjs';
 import { automaticReviews, clearReview, queueReview } from './automatic-review.mjs';
 import { processingCosts, summarizeCosts } from './processing-costs.mjs';
+import { requestLimits, RequestLimitError } from './request-limits.mjs';
 import { menteeRemoval } from './mentee-removal.mjs';
 import {
   approvalSchema, confirmReviewSchema, emailSchema, menteeCreateSchema, menteeUpdateSchema, otpSchema, parse,
@@ -49,10 +50,11 @@ function timestamp(seconds) {
 export function createApp(config, db = supabase(config), reviewProviders) {
   const app = express();
   const access = accessLayer(config, db);
-  const audio = recordings(db, config.ffmpeg);
+  const limits = requestLimits(config, db);
+  const audio = recordings(db, config.ffmpeg, limits);
   const parts = config.vercel ? uploadParts(db) : null;
   const removal = menteeRemoval(db, audio);
-  const costs = processingCosts(config, db);
+  const costs = processingCosts(config, db, limits);
   const reviews = automaticReviews(config, db, reviewProviders, costs.forSession);
   function continueReview(row) {
     if (config.waitUntil && reviews.available && ['queued', 'working'].includes(row.review_state)
@@ -76,7 +78,8 @@ export function createApp(config, db = supabase(config), reviewProviders) {
   app.use('/api', express.json({ limit: '8mb' }));
 
   app.post('/api/auth/code', async (req, res) => {
-    const { email } = parse(emailSchema, req.body);
+    const email = parse(emailSchema, req.body).email.toLowerCase();
+    await limits.otp('send', req.sourceIp, email);
     try {
       await db.auth('otp', { email, create_user: false });
     } catch (error) {
@@ -87,7 +90,9 @@ export function createApp(config, db = supabase(config), reviewProviders) {
   });
 
   app.post('/api/auth/verify', async (req, res) => {
-    const { email, code } = parse(otpSchema, req.body);
+    const { email: address, code } = parse(otpSchema, req.body);
+    const email = address.toLowerCase();
+    await limits.otp('verify', req.sourceIp, email);
     try {
       const session = await db.auth('verify', { email, token: code, type: 'email' });
       if (!session.user?.id || session.user.is_anonymous) throw new HttpError(401, 'ログインできませんでした。');
@@ -295,14 +300,14 @@ export function createApp(config, db = supabase(config), reviewProviders) {
       if (split) {
         const meta = parse(completion, req.body);
         if (row.audio_ready && row.audio_key === row.owner_id + '/' + id + '/' + uploadId + '.mp3') return row;
-        const input = await parts.assemble(row, uploadId, meta);
-        const result = await audio.register(row, req.data, input, meta.type, processAudio, uploadId);
+        const readInput = () => parts.assemble(row, uploadId, meta);
+        const result = await audio.register(row, req.data, readInput, meta.type, processAudio, uploadId);
         await parts.clear(row, uploadId).catch(() => console.warn('Temporary upload cleanup will be retried.'));
         return result;
       }
       if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, '録音データがありません。');
       const type = req.get('Content-Type')?.split(';')[0].toLowerCase();
-      return audio.register(row, req.data, req.body, type, processAudio, uploadId);
+      return audio.register(row, req.data, () => req.body, type, processAudio, uploadId);
     });
     res.status(201).json(continueReview(updated));
   }
@@ -379,11 +384,15 @@ export function createApp(config, db = supabase(config), reviewProviders) {
   app.use((error, _req, res, _next) => {
     if (res.headersSent || res.destroyed) return;
     const status = Number(error.status) || 500;
+    if (error instanceof RequestLimitError) res.set('Retry-After', String(error.retryAfter));
     if (status >= 500) console.warn('Request failed with HTTP ' + status + '.');
     const message = status === 413
       ? 'ファイルまたは入力が上限を超えています。'
       : error instanceof HttpError ? error.message : '操作を完了できませんでした。もう一度お試しください。';
     res.status(status).json({ error: message });
   });
-  return { app, purge: () => Promise.all([audio.purge(), parts?.purge()]), draftQueue: reviews.drain, removalQueue: removal.drain };
+  return {
+    app, purge: () => Promise.all([audio.purge(), parts?.purge(), limits.purge()]),
+    draftQueue: reviews.drain, removalQueue: removal.drain,
+  };
 }

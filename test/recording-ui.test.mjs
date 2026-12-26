@@ -170,7 +170,7 @@ test('replaying the same completed upload returns its session without queuing mo
   const audio = recordings({});
   const id = crypto.randomUUID();
   const row = { owner_id: 'owner', id: 'session', audio_key: 'owner/session/' + id + '.mp3', audio_ready: true };
-  const send = key => audio.register(row, assert.fail, Buffer.from('x'), 'audio/webm', true, key);
+  const send = key => audio.register(row, assert.fail, assert.fail, 'audio/webm', true, key);
   assert.equal(await send(id), row);
   await assert.rejects(send(crypto.randomUUID()), { status: 409 });
 });
@@ -225,7 +225,7 @@ test('a stored object survives a failed final update and is queued once on recov
     Object.assign(row, body);
     return [{ ...row }];
   };
-  const resume = () => audio.register({ ...row }, data, Buffer.from('x'), 'audio/webm', true, id);
+  const resume = () => audio.register({ ...row }, data, assert.fail, 'audio/webm', true, id);
   await assert.rejects(resume(), /database timeout/);
   assert.equal(row.audio_ready, false);
   assert.ok(Date.parse(row.audio_upload_until) <= Date.now());

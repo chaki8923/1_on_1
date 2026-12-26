@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { automaticReviews, queueReview } from '../server/automatic-review.mjs';
 import { HttpError } from '../server/supabase.mjs';
+import { RequestLimitError } from '../server/request-limits.mjs';
 
 const config = { deepgramKey: 'test', openAiKey: 'test', openAiModel: 'test-model' };
 const segments = [{ speaker: '0', start: 0, end: 4, text: '引き継ぎの話をしましょう。' }];
@@ -95,4 +96,17 @@ test('a second worker cannot claim the same recording', async () => {
   ]);
   assert.equal(calls, 1);
   assert.equal(row.review_state, 'ready');
+});
+
+test('a busy provider slot defers the job without losing its transcript or retry budget', async () => {
+  const { row, db } = fixture();
+  const providers = {
+    async transcribe() { return segments; },
+    async makeMeetingReview() { throw new RequestLimitError('Busy', 30, true); },
+  };
+  await automaticReviews(config, db, providers).drain();
+  assert.equal(row.review_state, 'queued');
+  assert.equal(row.review_attempts, 0);
+  assert.ok(Date.parse(row.review_after) > Date.now());
+  assert.deepEqual(row.review_segments, segments);
 });

@@ -2,16 +2,27 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { processingCosts, summarizeCosts } from '../server/processing-costs.mjs';
 import { makeDraft, transcribe } from '../server/providers.mjs';
+import { requestLimits } from '../server/request-limits.mjs';
 
 const config = {
   deepgramKey: 'test', deepgramHost: 'https://api.deepgram.com',
-  openAiKey: 'test', openAiModel: 'gpt-6-luna',
+  openAiKey: 'test', openAiModel: 'gpt-6-luna', gatewayToken: 'test-gateway',
 };
 const session = { id: 'session', owner_id: 'owner' };
 
-function fixture() {
+function fixture(blockedScope) {
   const attempts = new Map();
+  const reservations = [];
+  const releases = [];
   const db = {
+    async rpc(name, body) {
+      if (name === 'reserve_limit') {
+        reservations.push(body);
+        return body.p_scope === blockedScope ? 120 : 0;
+      }
+      assert.equal(name, 'release_limit');
+      releases.push(body.p_lease);
+    },
     async data(table, query, { service, method, body }) {
       assert.equal(table, 'processing_usage');
       assert.equal(service, true);
@@ -28,7 +39,7 @@ function fixture() {
       }
     },
   };
-  return { attempts, costs: processingCosts(config, db) };
+  return { attempts, reservations, releases, costs: processingCosts(config, db, requestLimits(config, db)) };
 }
 
 test('counts actual Deepgram and OpenAI usage, including a failed draft with billed usage', async t => {
@@ -76,4 +87,13 @@ test('keeps one row per outbound attempt and leaves missing amounts unpriced', a
   assert.equal(result.usdNanos, 4_300_000);
   assert.equal(result.parts.openai.usdNanos, null);
   assert.equal(summarizeCosts([]).usdNanos, null);
+});
+
+test('reserves a shared provider slot and releases it when a daily quota rejects processing', async () => {
+  const { attempts, reservations, releases, costs } = fixture('openai');
+  const track = costs.forSession(session);
+  await assert.rejects(track('openai', config.openAiModel, assert.fail), { status: 429, retryAfter: 120 });
+  assert.deepEqual(reservations.map(entry => [entry.p_scope, entry.p_max]), [['provider_work', 1], ['openai', 20]]);
+  assert.deepEqual(releases, [reservations[0].p_lease]);
+  assert.equal(attempts.size, 0);
 });
