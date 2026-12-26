@@ -1,12 +1,14 @@
 import { finished } from 'node:stream/promises';
 import { timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { waitUntil } from '@vercel/functions';
-import ffmpeg from 'ffmpeg-static';
 import { readAllowedIps } from '../server/access.mjs';
 import { createApp } from '../server/app.mjs';
 import { readConfig } from '../server/config.mjs';
 
 export const config = { supportsResponseStreaming: true };
+
+const ffmpeg = fileURLToPath(new URL('../vendor/ffmpeg/ffmpeg', import.meta.url));
 
 function isScheduledRequest(req, secret) {
   if (req.method !== 'GET' || !secret || secret.length < 32) return false;

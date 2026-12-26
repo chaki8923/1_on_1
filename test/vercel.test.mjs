@@ -4,7 +4,6 @@ import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import ffmpeg from 'ffmpeg-static';
 import handler from '../api/index.mjs';
 import { createApp } from '../server/app.mjs';
 import { OFFICE_IP } from '../server/access.mjs';
@@ -22,6 +21,7 @@ const session = crypto.randomUUID();
 const mentee = crypto.randomUUID();
 const upload = crypto.randomUUID();
 const base = '/sessions/' + session;
+const ffmpeg = process.env.FFMPEG_BIN || 'ffmpeg';
 const config = {
   vercel: true, production: true, origin, ffmpeg,
   allowedIps: new Set([firstIp, secondIp]),

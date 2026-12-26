@@ -7,3 +7,4 @@ supabase/.temp/
 supabase/.branches/
 .vercel/
 .vercel-static/
+vendor/ffmpeg/

@@ -22,7 +22,7 @@
 
 ## セットアップ
 
-Node.js 20.19 以上、FFmpeg、Supabase プロジェクトが必要です。
+Node.js 20.19 以上、Supabase プロジェクト、セキュリティ修正が適用された FFmpeg が必要です。ローカル・自社サーバーでは、OS のパッケージ管理で更新した FFmpeg を `PATH` に置き、`ffmpeg -version` で確認してください。
 
 1. Supabase の SQL Editor で、`supabase/migrations/` の未適用の SQL をファイル名順に実行します。CLI で管理している場合は、同じマイグレーションをプロジェクトの手順で適用します。
 2. `openssl rand -hex 32` で64文字のランダムなトークンを作ります。このトークンの値はサーバーの `.env` にだけ設定します。
@@ -99,11 +99,13 @@ npm run dev
 4. Production の環境変数 `KASANE_ALLOWED_IPS` に、許可する IPv4 アドレスをカンマ区切りで入力します。設定例は `192.0.2.10,198.51.100.20` です。値が空か無効な場合、すべての接続元を拒否します。変更を反映するには再デプロイします。
 5. 許可した回線から画面が開き、ログイン前の `/api/me` が 401 になることを確認します。許可リストにない回線からは `/`、`/app.js`、`/api/me` が 403 になります。Vercel の手前に別のプロキシは置かない構成です。Vercel の [接続元 IP ヘッダー](https://vercel.com/docs/headers/request-headers) を照合し、静的配信に出すのは `robots.txt` だけです。
 
+Vercel のビルドは [FFmpeg 9.1 系の Linux x64 ビルド](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-25-12-42) を取得し、固定した SHA-256 と照合してから実行ファイルとライセンスを関数に同梱します。更新時は `scripts/install-vercel-ffmpeg.sh` のリリース、アーカイブ名、SHA-256 を揃えて差し替えます。`vercel deploy --prebuilt` 用の成果物を作る場合は、Linux x64 上で `vercel build` を実行してください。[Vercel のネイティブ依存関係の注意点](https://vercel.com/docs/build-output-api#known-limitations)
+
 Vercel では [リクエストの容量制限](https://vercel.com/docs/functions/limitations) に合わせ、4 MB を超える録音をブラウザで暗号化し、分割して送ります。一時テーブルには暗号文だけを保存し、復元用の鍵は最後のリクエストで渡します。保存後に一時データを削除します。中断された分は30分で復元対象から外し、定期処理で削除します。面談の削除時にも一緒に消えます。
 
 保存後は [waitUntil](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package) で下書き作成を続けます。関数の実行上限は300秒です。中断した処理は予約の期限が切れてから、処理状況の確認または定期処理で再開します。[Vercel Cron](https://vercel.com/docs/cron-jobs/manage-cron-jobs) は日次で期限切れ録音の削除、未完了のメンティー削除と下書きの再試行を実行します。`/api/maintenance` は専用の認証情報を持つスケジューラからの呼び出し用で、面談データを返しません。
 
-`KASANE_LONG_TEST=1 node --test test/vercel.test.mjs` で30分の合成音声を使った分割送信と変換をテストできます。保存先と外部 API はテスト用の代替実装を使います。
+`KASANE_LONG_TEST=1 node --test test/vercel.test.mjs` で30分の合成音声を使った分割送信と変換をテストできます。テストは `PATH` 上の FFmpeg を使います。特定のビルドを試す場合は `FFMPEG_BIN` に実行ファイルのパスを指定します。保存先と外部 API はテスト用の代替実装を使います。
 
 ## 社内向けの運用
 

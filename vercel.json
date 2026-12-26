@@ -1,13 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "npm ci",
-  "buildCommand": "test -x node_modules/ffmpeg-static/ffmpeg && mkdir -p .vercel-static && printf 'User-agent: *\\nDisallow: /\\n' > .vercel-static/robots.txt",
+  "installCommand": "npm ci && sh scripts/install-vercel-ffmpeg.sh",
+  "buildCommand": "test -x vendor/ffmpeg/ffmpeg && mkdir -p .vercel-static && printf 'User-agent: *\\nDisallow: /\\n' > .vercel-static/robots.txt",
   "outputDirectory": ".vercel-static",
   "build": { "env": { "NODEJS_HELPERS": "0" } },
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "{public/**,node_modules/ffmpeg-static/ffmpeg}",
+      "includeFiles": "{public/**,vendor/ffmpeg/**}",
       "maxDuration": 300
     }
   },

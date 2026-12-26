@@ -1,6 +1,7 @@
 .env*
 .vercel/
 .vercel-static/
+vendor/ffmpeg/
 .git/
 node_modules/
 supabase/
